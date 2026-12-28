@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family:
+      "Hedvig Letters Sans",
+      "PingFang SC",
+      "Hiragino Sans GB",
+      "Microsoft YaHei UI",
+      "Microsoft YaHei",
+      ui-sans-serif,
+      system-ui,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+}
+
+/* Subtle horizontal scrollbar hiding for city pill strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 4-Ink Risograph pixel UI chrome (syncs dynamically with active weather palette) */
+.pixel-font {
+  font-family:
+    "Fusion Pixel 12px Proportional SC",
+    "Hedvig Letters Sans",
+    "PingFang SC",
+    "Microsoft YaHei UI",
+    sans-serif;
+}
+
+.pixel-panel {
+  --pm-bg: rgb(16 57 76);
+  --pm-mid: rgb(21 118 168);
+  --pm-ink: rgb(255 246 218);
+  color: var(--pm-ink);
+  background-color: color-mix(in srgb, var(--pm-bg) 96%, black);
+  border: 2px solid var(--pm-ink);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--pm-mid) 58%, transparent),
+    3px 3px 0 rgba(0, 0, 0, 0.42);
+}
+
+.pixel-divider {
+  height: 2px;
+  background-image: repeating-linear-gradient(
+    to right,
+    color-mix(in srgb, var(--pm-ink) 32%, transparent) 0 4px,
+    transparent 4px 7px
+  );
+}
+
+.pixel-slot {
+  background-color: rgba(0, 0, 0, 0.28);
+  border: 1px solid color-mix(in srgb, var(--pm-ink) 24%, transparent);
+  border-radius: 3px;
+}
+
+.pixel-chip {
+  color: color-mix(in srgb, var(--pm-ink) 78%, transparent);
+  border-radius: 2px;
+  transition: background-color 80ms ease, color 80ms ease;
+}
+.pixel-chip:hover {
+  background-color: color-mix(in srgb, var(--pm-mid) 55%, transparent);
+  color: var(--pm-ink);
+}
+.pixel-chip-active,
+.pixel-chip-active:hover {
+  background-color: var(--pm-ink);
+  color: var(--pm-bg);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+}
+
+.pixel-btn-row {
+  color: var(--pm-ink);
+  border-radius: 3px;
+  transition: background-color 70ms ease, color 70ms ease, transform 50ms ease;
+}
+.pixel-btn-row:hover {
+  background-color: color-mix(in srgb, var(--pm-mid) 52%, transparent);
+}
+.pixel-btn-row:active {
+  transform: translateY(1px);
+  background-color: var(--pm-ink);
+  color: var(--pm-bg);
+}
+
+.pixel-btn-danger {
+  color: #ff9c9c;
+}
+.pixel-btn-danger:hover {
+  background-color: rgba(220, 68, 68, 0.28);
+  color: #ffd6d6;
+}
+.pixel-btn-danger:active {
+  background-color: #ff7b7b;
+  color: var(--pm-bg);
+}
+
+.pixel-toast {
+  font-family:
+    "Fusion Pixel 12px Proportional SC",
+    "Hedvig Letters Sans",
+    "PingFang SC",
+    "Microsoft YaHei UI",
+    sans-serif;
+  color: var(--pixel-ink-3, rgb(255 246 218));
+  background-color: color-mix(in srgb, var(--pixel-ink-0, rgb(16 57 76)) 94%, black);
+  border: 1.5px solid color-mix(in srgb, var(--pixel-ink-3, rgb(255 246 218)) 78%, transparent);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.36);
+}
+
+.pixel-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+.pixel-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pixel-scrollbar::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--pm-ink) 35%, transparent);
+  border-radius: 1px;
+}

@@ -1,0 +1,9 @@
+node_modules
+dist
+.DS_Store
+*.mp4
+*.local
+tsconfig.tsbuildinfo
+src-tauri/target
+src-tauri/gen
+deploy/deploy.ps1
