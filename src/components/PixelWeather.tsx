@@ -92,6 +92,7 @@ export interface PixelWeatherProps extends Omit<React.ComponentProps<"div">, "ch
   loading?: boolean
   error?: string
   onRetry?: () => void
+  onUseDemo?: () => void
   onLocationClick?: () => void
   onUnitToggle?: () => void
   onThemeChange?: (theme: PixelWeatherTheme) => void
@@ -338,6 +339,7 @@ export function PixelWeather({
   loading = false,
   error,
   onRetry,
+  onUseDemo,
   onLocationClick,
   onUnitToggle,
   onThemeChange,
@@ -1181,15 +1183,26 @@ export function PixelWeather({
           />
         )}
         {failed ? (
-          onRetry ? (
-            <div className="absolute inset-x-0 bottom-0 grid h-[24%] place-items-center">
-              <button
-                type="button"
-                onClick={onRetry}
-                className="cursor-pointer rounded-full border border-[var(--pixel-ink-2)] px-4 py-1.5 text-xs font-medium text-[var(--pixel-ink-3)] transition-opacity hover:opacity-85"
-              >
-                {locale === "zh" ? "重试" : "Try again"}
-              </button>
+          onRetry || onUseDemo ? (
+            <div className="absolute inset-x-0 bottom-0 flex h-[24%] items-center justify-center gap-2 px-3">
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="cursor-pointer rounded-full border border-[var(--pixel-ink-2)] px-3.5 py-1.5 text-xs font-medium text-[var(--pixel-ink-3)] transition-opacity hover:opacity-85"
+                >
+                  {locale === "zh" ? "重试" : "Try again"}
+                </button>
+              )}
+              {onUseDemo && (
+                <button
+                  type="button"
+                  onClick={onUseDemo}
+                  className="cursor-pointer rounded-full border border-[var(--pixel-ink-2)]/70 bg-black/20 px-3.5 py-1.5 text-xs font-medium text-[var(--pixel-ink-3)]/90 transition-opacity hover:opacity-100"
+                >
+                  {locale === "zh" ? "离线演示" : "Offline Demo"}
+                </button>
+              )}
             </div>
           ) : null
         ) : (

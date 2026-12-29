@@ -263,6 +263,15 @@ export function findNearestChinaCity(lat: number, lon: number): { city: CityConf
   return findNearestInPool(lat, lon, DEFAULT_CITIES)
 }
 
+/** Finds the closest city in a given pool (e.g. full 27-city catalog on Web). */
+export function findNearestCity(
+  lat: number,
+  lon: number,
+  pool: CityConfig[] = WEB_DEFAULT_CITIES,
+): { city: CityConfig; distanceKm: number } {
+  return findNearestInPool(lat, lon, pool.length ? pool : WEB_DEFAULT_CITIES)
+}
+
 /** Matches a searched coordinate to the closest curated landmark scene (optionally including intl scenes on Web). */
 export function guessSceneForCoord(lat: number, lon: number, includeIntl = false): SceneId {
   return findNearestInPool(lat, lon, includeIntl ? WEB_DEFAULT_CITIES : DEFAULT_CITIES).city.scene

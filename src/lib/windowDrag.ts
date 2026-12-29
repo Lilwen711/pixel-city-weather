@@ -1,30 +1,55 @@
 import type * as React from "react"
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
+const isWindows = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
 
 type TauriInvoke = <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>
+type NativeStartDrag = () => Promise<void>
 
 let cachedInvoke: TauriInvoke | null = null
+let cachedNativeDrag: NativeStartDrag | null = null
 let activeCleanup: (() => void) | null = null
 let nextDragToken = 1
 
-// Pre-warm @tauri-apps/api/core on desktop so the very first drag has zero dynamic-import latency
+// Pre-warm Tauri drag bridge on desktop so the very first drag has zero dynamic-import latency
 if (isTauri) {
-  void import("@tauri-apps/api/core")
-    .then((mod) => {
-      cachedInvoke = mod.invoke as TauriInvoke
-    })
-    .catch(() => {})
+  if (isWindows) {
+    void import("@tauri-apps/api/core")
+      .then((mod) => {
+        cachedInvoke = mod.invoke as TauriInvoke
+      })
+      .catch(() => {})
+  } else {
+    void import("@tauri-apps/api/window")
+      .then(({ getCurrentWindow }) => {
+        cachedNativeDrag = () => getCurrentWindow().startDragging()
+      })
+      .catch(() => {})
+  }
 }
 
 /**
- * Custom window drag that bypasses the native Win32 move loop (preventing Windows Aero Snap),
- * tracks each session with a monotonic drag token, computes physical cursor deltas on the Rust
- * side via GetCursorPos (DPI-jump free across mixed-DPI monitors), and cleans up listeners safely.
+ * Window drag bridge:
+ * - Windows: custom drag bypassing Win32 native move loop (prevents Aero Snap & mixed-DPI jumps).
+ * - macOS / Linux (incl. Wayland): native Tauri startDragging() so OS compositor handles movement.
  */
 export function startWindowDrag(e: React.PointerEvent<HTMLElement>) {
   if (!isTauri || e.button !== 0) return
   e.preventDefault()
+
+  if (!isWindows) {
+    if (cachedNativeDrag) {
+      void cachedNativeDrag().catch(() => {})
+    } else {
+      void import("@tauri-apps/api/window")
+        .then(({ getCurrentWindow }) => {
+          cachedNativeDrag = () => getCurrentWindow().startDragging()
+          return cachedNativeDrag()
+        })
+        .catch(() => {})
+    }
+    return
+  }
 
   // Guarantee no previous drag session leaks listeners
   activeCleanup?.()

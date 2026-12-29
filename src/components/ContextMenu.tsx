@@ -29,10 +29,13 @@ interface ContextMenuProps {
   windowLayer: WindowLayerKey
   powerSaver: boolean
   autostart: boolean
+  supportsDesktopLayer?: boolean
+  supportsAutostart?: boolean
   onClose: () => void
   onOpenSearch: () => void
   onLocate: () => void
   onRefresh: () => void
+  onToggleDemo?: () => void
   onToggleUnit: () => void
   onSelectPreset: (preset: CompactPresetKey) => void
   onSelectOpacity: (opacity: number) => void
@@ -133,10 +136,13 @@ export function ContextMenu({
   windowLayer,
   powerSaver,
   autostart,
+  supportsDesktopLayer = true,
+  supportsAutostart = true,
   onClose,
   onOpenSearch,
   onLocate,
   onRefresh,
+  onToggleDemo,
   onToggleUnit,
   onSelectPreset,
   onSelectOpacity,
@@ -214,7 +220,7 @@ export function ContextMenu({
             onLocate()
           }}
         />
-        {isLive && (
+        {isLive ? (
           <QuickTile
             icon={<PixelRefreshIcon size={11} />}
             label="刷新天气"
@@ -223,7 +229,16 @@ export function ContextMenu({
               onRefresh()
             }}
           />
-        )}
+        ) : onToggleDemo ? (
+          <QuickTile
+            icon={<PixelRefreshIcon size={11} />}
+            label="切回实时"
+            onClick={() => {
+              onClose()
+              onToggleDemo()
+            }}
+          />
+        ) : null}
         <QuickTile
           icon={<PixelTempIcon size={11} />}
           label={`单位 °${unit}→°${unit === "C" ? "F" : "C"}`}
@@ -295,13 +310,22 @@ export function ContextMenu({
 
         <div className="flex items-center justify-between gap-2">
           <span className="shrink-0 text-[11px] opacity-72">层级</span>
-          <div className="pixel-slot grid w-[152px] grid-cols-3 gap-[2px] p-[2px]">
+          <div
+            className={`pixel-slot grid w-[152px] gap-[2px] p-[2px] ${
+              supportsDesktopLayer ? "grid-cols-3" : "grid-cols-2"
+            }`}
+          >
             {(
-              [
-                ["normal", "标准"],
-                ["top", "置顶"],
-                ["desktop", "贴桌面"],
-              ] as const
+              supportsDesktopLayer
+                ? ([
+                    ["normal", "标准"],
+                    ["top", "置顶"],
+                    ["desktop", "贴桌面"],
+                  ] as const)
+                : ([
+                    ["normal", "标准"],
+                    ["top", "置顶"],
+                  ] as const)
             ).map(([lv, label]) => (
               <button
                 key={lv}
@@ -325,6 +349,18 @@ export function ContextMenu({
 
       {/* Switches */}
       <div className="flex flex-col gap-[2px] px-0.5">
+        {onToggleDemo && (
+          <ToggleRow
+            icon={<PixelRefreshIcon size={11} />}
+            label="离线演示模式"
+            title="使用内置离线天气数据展示，无需外网连接"
+            on={!isLive}
+            onClick={() => {
+              onClose()
+              onToggleDemo()
+            }}
+          />
+        )}
         <ToggleRow
           icon={<PixelZapIcon size={11} />}
           label="省电静默模式"
@@ -335,15 +371,17 @@ export function ContextMenu({
             onTogglePowerSaver()
           }}
         />
-        <ToggleRow
-          icon={<PixelPowerIcon size={11} />}
-          label="开机自动启动"
-          on={autostart}
-          onClick={() => {
-            onClose()
-            onToggleAutostart()
-          }}
-        />
+        {supportsAutostart && (
+          <ToggleRow
+            icon={<PixelPowerIcon size={11} />}
+            label="开机自动启动"
+            on={autostart}
+            onClick={() => {
+              onClose()
+              onToggleAutostart()
+            }}
+          />
+        )}
       </div>
 
       <div className="pixel-divider my-1.5" />

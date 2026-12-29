@@ -48,6 +48,7 @@ pub struct SavedWindowState {
 
 enum WorkerMsg {
     Settle,
+    #[cfg_attr(not(windows), allow(dead_code))]
     SystemResume,
 }
 
@@ -1193,6 +1194,7 @@ fn schedule_settle() {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn schedule_system_resume() {
     if let Some(tx) = WORKER_TX.get() {
         let _ = tx.send(WorkerMsg::SystemResume);
@@ -1200,7 +1202,22 @@ fn schedule_system_resume() {
 }
 
 fn apply_layer_internal(app: &tauri::AppHandle, layer: u8) {
-    let normalized = if layer <= LAYER_DESKTOP { layer } else { LAYER_NORMAL };
+    let normalized = if layer <= LAYER_DESKTOP {
+        #[cfg(windows)]
+        {
+            layer
+        }
+        #[cfg(not(windows))]
+        {
+            if layer == LAYER_DESKTOP {
+                LAYER_NORMAL
+            } else {
+                layer
+            }
+        }
+    } else {
+        LAYER_NORMAL
+    };
     WINDOW_LAYER.store(normalized, Ordering::SeqCst);
 
     if let Some(win) = app.get_webview_window("main") {
@@ -1291,6 +1308,19 @@ fn get_window_layer() -> String {
         LAYER_TOP => "top".to_string(),
         LAYER_DESKTOP => "desktop".to_string(),
         _ => "normal".to_string(),
+    }
+}
+
+/// Returns (is_windows, supports_desktop_layer, supports_autostart, supports_custom_drag).
+#[tauri::command]
+fn get_platform_capabilities() -> (bool, bool, bool, bool) {
+    #[cfg(windows)]
+    {
+        (true, true, true, true)
+    }
+    #[cfg(not(windows))]
+    {
+        (false, false, false, false)
     }
 }
 
@@ -1500,6 +1530,7 @@ pub fn run() {
             set_pin,
             set_window_layer,
             get_window_layer,
+            get_platform_capabilities,
             get_autostart,
             set_autostart,
             update_tray_weather,
@@ -1514,20 +1545,35 @@ pub fn run() {
         .setup(|app| {
             start_background_worker(app.handle().clone());
 
-            let initial_autostart = win32::get_autostart_enabled();
             let saved_state = load_window_state();
-            let initial_layer = saved_state.map(|s| s.layer).unwrap_or(LAYER_NORMAL);
+            let initial_layer = {
+                let raw = saved_state.map(|s| s.layer).unwrap_or(LAYER_NORMAL);
+                #[cfg(windows)]
+                {
+                    raw
+                }
+                #[cfg(not(windows))]
+                {
+                    if raw == LAYER_DESKTOP {
+                        LAYER_NORMAL
+                    } else {
+                        raw
+                    }
+                }
+            };
 
             let show_i = MenuItemBuilder::with_id("show", "显示 / 隐藏窗口").build(app)?;
             let refresh_i = MenuItemBuilder::with_id("refresh", "刷新实时天气").build(app)?;
             let pin_i = CheckMenuItemBuilder::with_id("pin", "置顶显示")
                 .checked(initial_layer == LAYER_TOP)
                 .build(app)?;
+            #[cfg(windows)]
             let desktop_i = CheckMenuItemBuilder::with_id("desktop_layer", "嵌入桌面底层 (Win+D保留)")
                 .checked(initial_layer == LAYER_DESKTOP)
                 .build(app)?;
+            #[cfg(windows)]
             let autostart_i = CheckMenuItemBuilder::with_id("autostart", "开机自动启动")
-                .checked(initial_autostart)
+                .checked(win32::get_autostart_enabled())
                 .build(app)?;
             let mode_i = MenuItemBuilder::with_id("mode", "切换小窗 / 完整窗口").build(app)?;
             let sep1 = PredefinedMenuItem::separator(app)?;
@@ -1538,15 +1584,19 @@ pub fn run() {
                 let st = app.state::<TrayMenuState>();
                 if let Ok(mut g) = st.pin_item.lock() {
                     *g = Some(pin_i.clone());
-                }
-                if let Ok(mut g) = st.desktop_item.lock() {
-                    *g = Some(desktop_i.clone());
-                }
-                if let Ok(mut g) = st.autostart_item.lock() {
-                    *g = Some(autostart_i.clone());
+                };
+                #[cfg(windows)]
+                {
+                    if let Ok(mut g) = st.desktop_item.lock() {
+                        *g = Some(desktop_i.clone());
+                    };
+                    if let Ok(mut g) = st.autostart_item.lock() {
+                        *g = Some(autostart_i.clone());
+                    };
                 };
             }
 
+            #[cfg(windows)]
             let menu = MenuBuilder::new(app)
                 .items(&[
                     &show_i,
@@ -1561,6 +1611,20 @@ pub fn run() {
                 ])
                 .build()?;
 
+            #[cfg(not(windows))]
+            let menu = MenuBuilder::new(app)
+                .items(&[
+                    &show_i,
+                    &refresh_i,
+                    &sep1,
+                    &pin_i,
+                    &mode_i,
+                    &sep2,
+                    &quit_i,
+                ])
+                .build()?;
+
+            #[cfg(windows)]
             let autostart_handle = autostart_i.clone();
             let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                 .menu(&menu)
@@ -1581,6 +1645,7 @@ pub fn run() {
                         };
                         apply_layer_internal(app, next);
                     }
+                    #[cfg(windows)]
                     "desktop_layer" => {
                         let next = if WINDOW_LAYER.load(Ordering::SeqCst) == LAYER_DESKTOP {
                             LAYER_NORMAL
@@ -1589,6 +1654,7 @@ pub fn run() {
                         };
                         apply_layer_internal(app, next);
                     }
+                    #[cfg(windows)]
                     "autostart" => {
                         let target = !win32::get_autostart_enabled();
                         let ok = win32::set_autostart_enabled(target);

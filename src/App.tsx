@@ -25,6 +25,7 @@ import {
   DEFAULT_CITIES,
   type DemoModeId,
   findNearestChinaCity,
+  findNearestCity,
   guessSceneForCoord,
   WEATHER_DEMOS,
   WEB_DEFAULT_CITIES,
@@ -48,6 +49,7 @@ import {
   formatCityLocalTime,
   getCachedCityWeather,
   getCityLocalHour,
+  isDemoProviderMode,
   isInChinaBounds,
   locateUserWithReason,
   WEATHER_CACHE_TTL_MS,
@@ -168,6 +170,10 @@ export default function App() {
   const [windowLayer, setWindowLayer] = React.useState<WindowLayer>("normal")
   const pinned = windowLayer === "top"
   const [autostart, setAutostart] = React.useState<boolean>(false)
+  const [platformCaps, setPlatformCaps] = React.useState({
+    supportsDesktopLayer: true,
+    supportsAutostart: true,
+  })
   const [windowHidden, setWindowHidden] = React.useState<boolean>(false)
   const [cardOpacity, setCardOpacity] = React.useState<number>(loadSavedOpacity)
   const [powerSaver, setPowerSaver] = React.useState<boolean>(loadSavedPowerSaver)
@@ -190,7 +196,9 @@ export default function App() {
   const [locale, setLocale] = React.useState<Locale>("zh")
   const [unit, setUnit] = React.useState<"C" | "F">(loadSavedUnit)
   const [clock, setClock] = React.useState<Clock>(24)
-  const [demoId, setDemoId] = React.useState<DemoModeId>("live")
+  const [demoId, setDemoId] = React.useState<DemoModeId>(() =>
+    isDemoProviderMode() ? "sunny" : "live",
+  )
 
   const activeCity: CityConfig = React.useMemo(
     () => cities.find((c) => c.id === cityId) ?? cities[0]!,
@@ -299,17 +307,18 @@ export default function App() {
 
   // Fetch active city if missing or persisted cache is already stale (never blocks offline startup render)
   React.useEffect(() => {
+    if (demoId !== "live") return
     retryStepRef.current = 0
     const existing = forecastsRef.current[activeCity.id]
     const isFresh = existing && Date.now() - existing.fetchedAt < WEATHER_CACHE_TTL_MS
     if (isFresh) return
     void fetchOneCityRef.current(activeCity, false, !existing)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCity.id])
+  }, [activeCity.id, demoId])
 
   // In gallery view, progressively fetch all cities with mild concurrency (4 at a time)
   React.useEffect(() => {
-    if (viewMode !== "gallery") return
+    if (viewMode !== "gallery" || demoId !== "live") return
     let cancelled = false
     const queue = cities.filter((c) => !forecasts[c.id])
     if (!queue.length) return
@@ -324,7 +333,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [viewMode, cities, forecasts, fetchOneCity])
+  }, [viewMode, demoId, cities, forecasts, fetchOneCity])
 
   const handleAddCity = (city: CityConfig) => {
     setCustomCities((prev) => {
@@ -728,21 +737,41 @@ export default function App() {
     async (interactive = true) => {
       setLocating(true)
       try {
-        const attempt = await locateUserWithReason()
+        const attempt = await locateUserWithReason(isTauriDesktop)
         const loc = attempt.location
         if (!loc) {
           if (interactive) {
             if (attempt.reason === "overseas_proxy") {
-              showToast("检测到海外代理出口，请点击左上角城市名手动切换")
+              showToast(
+                locale === "zh"
+                  ? "检测到海外代理出口，请点击左上角城市名手动切换"
+                  : "Overseas proxy detected; switch city manually",
+              )
+            } else if (attempt.reason === "insecure_context") {
+              showToast(
+                locale === "zh"
+                  ? "当前为 HTTP 非加密连接，浏览器已禁用系统定位，请手动切城或启用 HTTPS"
+                  : "Geolocation is disabled on HTTP; switch city manually or enable HTTPS",
+              )
             } else if (attempt.reason === "permission_denied") {
-              showToast("系统定位权限未开启，请点击城市名手动切换")
+              showToast(
+                locale === "zh"
+                  ? "系统定位权限未开启，请点击城市名手动切换"
+                  : "Location permission denied; switch city manually",
+              )
             } else {
-              showToast("定位超时，请检查网络或点击城市名手动切换")
+              showToast(
+                locale === "zh"
+                  ? "定位超时，请检查网络或点击城市名手动切换"
+                  : "Location timed out; check network or switch city manually",
+              )
             }
           }
           return
         }
-        const { city: nearest, distanceKm } = findNearestChinaCity(loc.latitude, loc.longitude)
+        const { city: nearest, distanceKm } = isTauriDesktop
+          ? findNearestChinaCity(loc.latitude, loc.longitude)
+          : findNearestCity(loc.latitude, loc.longitude, BASE_CITIES)
         if (distanceKm <= 120) {
           setCityId(nearest.id)
           try {
@@ -750,18 +779,24 @@ export default function App() {
           } catch {
             // ignore
           }
-          if (interactive) showToast(`已定位到 ${nearest.nameZh}`, 2400)
+          if (interactive) {
+            showToast(
+              locale === "zh" ? `已定位到 ${nearest.nameZh}` : `Located: ${nearest.nameEn}`,
+              2400,
+            )
+          }
         } else {
-          const label = loc.cityName || nearest.nameZh
+          const inChina = isInChinaBounds(loc.latitude, loc.longitude)
+          const label = loc.cityName || (locale === "zh" ? nearest.nameZh : nearest.nameEn)
           const customLoc: CityConfig = {
             id: "located-current",
             nameZh: label,
             nameEn: label,
             lat: loc.latitude,
             lon: loc.longitude,
-            scene: guessSceneForCoord(loc.latitude, loc.longitude),
-            utcOffsetSeconds: 28800,
-            region: "cn",
+            scene: guessSceneForCoord(loc.latitude, loc.longitude, !isTauriDesktop),
+            utcOffsetSeconds: inChina ? 28800 : Math.round(loc.longitude / 15) * 3600,
+            region: inChina ? "cn" : "intl",
             custom: true,
           }
           setCustomCities((prev) => {
@@ -779,13 +814,15 @@ export default function App() {
           } catch {
             // ignore
           }
-          if (interactive) showToast(`已定位到 ${label}`, 2400)
+          if (interactive) {
+            showToast(locale === "zh" ? `已定位到 ${label}` : `Located: ${label}`, 2400)
+          }
         }
       } finally {
         setLocating(false)
       }
     },
-    [showToast],
+    [locale, showToast],
   )
 
   // Clean legacy skin-override cache & auto-locate silently on first launch if no city was manually chosen
@@ -795,7 +832,7 @@ export default function App() {
     } catch {
       // ignore
     }
-    if (!loadSavedCityId()) {
+    if (!loadSavedCityId() && !isDemoProviderMode()) {
       void handleLocateMe(false)
     }
   }, [handleLocateMe])
@@ -851,15 +888,22 @@ export default function App() {
       const { invoke } = await import("@tauri-apps/api/core")
 
       try {
-        const [savedLayer, savedAuto] = await Promise.all([
+        const [savedLayer, savedAuto, caps] = await Promise.all([
           invoke<string>("get_window_layer"),
           invoke<boolean>("get_autostart"),
+          invoke<[boolean, boolean, boolean, boolean]>("get_platform_capabilities").catch(
+            () => [true, true, true, true] as [boolean, boolean, boolean, boolean],
+          ),
         ])
         if (!disposed) {
           if (savedLayer === "top" || savedLayer === "desktop" || savedLayer === "normal") {
             setWindowLayer(savedLayer)
           }
           setAutostart(Boolean(savedAuto))
+          setPlatformCaps({
+            supportsDesktopLayer: Boolean(caps[1]),
+            supportsAutostart: Boolean(caps[2]),
+          })
         }
       } catch {
         // ignore initial query failure
@@ -885,7 +929,7 @@ export default function App() {
           })
         }),
         listen("desktop-refresh", () => {
-          if (!disposed) {
+          if (!disposed && isLiveRef.current) {
             void fetchOneCityRef.current(activeCityRef.current, true, true)
           }
         }),
@@ -1004,6 +1048,7 @@ export default function App() {
             loading={isLive && !!loadingMap[activeCity.id] && !forecast}
             error={isLive && !forecast ? errorMap[activeCity.id] : undefined}
             onRetry={() => void fetchOneCity(activeCity, true, true)}
+            onUseDemo={() => handleSelectDemo("sunny")}
             onLocationClick={openSearchModal}
             onUnitToggle={handleToggleUnit}
             onMenuClick={(e) => {
@@ -1020,7 +1065,7 @@ export default function App() {
               {toastMsg}
             </div>
           )}
-          {showOnboardHint && !toastMsg && (
+          {showOnboardHint && isLive && !toastMsg && (
             <button
               type="button"
               onClick={() => {
@@ -1034,6 +1079,17 @@ export default function App() {
               className="pixel-toast absolute bottom-[25.5%] left-[44%] z-30 max-w-[74%] -translate-x-1/2 cursor-pointer truncate px-2 py-0.5 text-[10px] tracking-[0.02em]"
             >
               拖动画面移窗 · 右键或点 ⋯ 设置
+            </button>
+          )}
+          {!isLive && !toastMsg && (
+            <button
+              type="button"
+              onClick={() => handleSelectDemo("live")}
+              className="pixel-toast absolute bottom-[25.5%] left-[44%] z-30 max-w-[74%] -translate-x-1/2 cursor-pointer truncate px-2 py-0.5 text-[10px] tracking-[0.02em]"
+              style={{ borderColor: "#f6c96c", color: "#ffe7a8" }}
+              title={locale === "zh" ? "当前为离线演示数据，点击切回实时天气" : "Offline demo active, click for live"}
+            >
+              {locale === "zh" ? "离线演示 · 点击切回实时" : "Offline Demo · Go Live"}
             </button>
           )}
           {isLive && forecast && errorMap[activeCity.id] && !toastMsg && (
@@ -1065,10 +1121,13 @@ export default function App() {
             windowLayer={windowLayer}
             powerSaver={powerSaver}
             autostart={autostart}
+            supportsDesktopLayer={platformCaps.supportsDesktopLayer}
+            supportsAutostart={platformCaps.supportsAutostart}
             onClose={() => setContextMenu(null)}
             onOpenSearch={openSearchModal}
             onLocate={() => void handleLocateMe(true)}
             onRefresh={() => void fetchOneCity(activeCity, true, true)}
+            onToggleDemo={() => handleSelectDemo(isLive ? "sunny" : "live")}
             onToggleUnit={handleToggleUnit}
             onSelectPreset={(k) => {
               setActivePreset(k)
@@ -1338,6 +1397,7 @@ export default function App() {
             loading={isLive && !!loadingMap[activeCity.id] && !forecast}
             error={isLive && !forecast ? errorMap[activeCity.id] : undefined}
             onRetry={() => void fetchOneCity(activeCity, true, true)}
+            onUseDemo={() => handleSelectDemo("sunny")}
             onLocationClick={openSearchModal}
             onUnitToggle={handleToggleUnit}
             onThemeChange={handleThemeChange}

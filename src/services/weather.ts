@@ -140,6 +140,10 @@ export function formatCityLocalTime(utcOffsetSeconds: number, now = new Date()):
   return `${hh}:${mm}`
 }
 
+export function isDemoProviderMode(): boolean {
+  return (import.meta.env.VITE_WEATHER_PROVIDER ?? "").trim().toLowerCase() === "demo"
+}
+
 export function getActiveWeatherProvider(): WeatherProviderId {
   const provider = (import.meta.env.VITE_WEATHER_PROVIDER ?? "").trim().toLowerCase()
   const host = (import.meta.env.VITE_QWEATHER_HOST ?? "").trim()
@@ -519,14 +523,17 @@ export interface UserLocationResult {
   source: "gps" | "ip"
 }
 
-export type LocateFailureReason = "overseas_proxy" | "permission_denied" | "offline"
+export type LocateFailureReason = "overseas_proxy" | "permission_denied" | "insecure_context" | "offline"
 
 export interface LocateAttempt {
   location: UserLocationResult | null
   reason?: LocateFailureReason
 }
 
-async function queryIpLocation(timeoutMs = 2400): Promise<{
+async function queryIpLocation(
+  timeoutMs = 2400,
+  onlyChina = true,
+): Promise<{
   location: UserLocationResult | null
   overseas: boolean
 }> {
@@ -539,7 +546,8 @@ async function queryIpLocation(timeoutMs = 2400): Promise<{
     const code = String(data.country_code ?? "").toUpperCase()
     const lat = Number(data.latitude)
     const lon = Number(data.longitude)
-    if (CHINA_CODES.has(code) && Number.isFinite(lat) && Number.isFinite(lon)) {
+    const allowed = !onlyChina || CHINA_CODES.has(code)
+    if (allowed && Number.isFinite(lat) && Number.isFinite(lon)) {
       return {
         location: {
           latitude: lat,
@@ -550,7 +558,7 @@ async function queryIpLocation(timeoutMs = 2400): Promise<{
         overseas: false,
       }
     }
-    return { location: null, overseas: Boolean(code) && !CHINA_CODES.has(code) }
+    return { location: null, overseas: onlyChina && Boolean(code) && !CHINA_CODES.has(code) }
   } catch {
     return { location: null, overseas: false }
   } finally {
@@ -560,13 +568,14 @@ async function queryIpLocation(timeoutMs = 2400): Promise<{
 
 /**
  * Concurrently probes system geolocation (2.6s cap) and IP geolocation (2.4s cap)
- * so proxy/permission-denied users fail fast (~2.6s instead of ~8.5s) with clear diagnostics.
+ * so proxy/permission-denied/insecure-HTTP users fail fast with clear diagnostics.
  */
-export async function locateUserWithReason(): Promise<LocateAttempt> {
-  const ipPromise = queryIpLocation(2400)
+export async function locateUserWithReason(onlyChina = true): Promise<LocateAttempt> {
+  const ipPromise = queryIpLocation(2400, onlyChina)
+  const isInsecureContext = typeof window !== "undefined" && !window.isSecureContext
 
   let gpsDenied = false
-  if (typeof navigator !== "undefined" && navigator.geolocation) {
+  if (!isInsecureContext && typeof navigator !== "undefined" && navigator.geolocation) {
     const gps = await new Promise<UserLocationResult | null>((resolve) => {
       let settled = false
       const finish = (val: UserLocationResult | null) => {
@@ -580,7 +589,7 @@ export async function locateUserWithReason(): Promise<LocateAttempt> {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const { latitude, longitude } = pos.coords
-          if (isInChinaBounds(latitude, longitude)) {
+          if (!onlyChina || isInChinaBounds(latitude, longitude)) {
             finish({ latitude, longitude, source: "gps" })
           } else {
             finish(null)
@@ -599,13 +608,14 @@ export async function locateUserWithReason(): Promise<LocateAttempt> {
   const ipRes = await ipPromise
   if (ipRes.location) return { location: ipRes.location }
   if (ipRes.overseas) return { location: null, reason: "overseas_proxy" }
+  if (isInsecureContext) return { location: null, reason: "insecure_context" }
   if (gpsDenied) return { location: null, reason: "permission_denied" }
   return { location: null, reason: "offline" }
 }
 
-/** Locates user via system Geolocation first, falling back to IP lookup (China-only to ignore overseas VPN nodes). */
-export async function locateUserCoordinates(): Promise<UserLocationResult | null> {
-  const res = await locateUserWithReason()
+/** Locates user via system Geolocation first, falling back to IP lookup. */
+export async function locateUserCoordinates(onlyChina = true): Promise<UserLocationResult | null> {
+  const res = await locateUserWithReason(onlyChina)
   return res.location
 }
 
