@@ -74,16 +74,16 @@ const CityGalleryCard = React.memo(function CityGalleryCard({
 
   return (
     <article
-      className="group flex flex-col items-center rounded-3xl border border-stone-900/8 bg-white/95 p-4 shadow-xs transition-shadow hover:shadow-md"
-      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 520px" }}
+      className="group flex flex-col items-center rounded-2xl border border-stone-900/8 bg-white/95 p-2.5 shadow-xs transition-shadow hover:shadow-md sm:p-3"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 410px" }}
     >
-      <div className="mb-3 flex w-full items-center justify-between px-1">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
+      <div className="mb-2 flex w-full items-center justify-between gap-2 px-0.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <span className="truncate text-sm font-medium text-stone-800">
               {locale === "zh" ? city.nameZh : city.nameEn}
             </span>
-            <span className="rounded-full bg-stone-900/6 px-2 py-0.5 text-[11px] text-stone-600 tabular-nums">
+            <span className="shrink-0 rounded-full bg-stone-900/6 px-2 py-0.5 text-[11px] text-stone-600 tabular-nums">
               {formatCityLocalTime(utcOffset)}
             </span>
           </div>
@@ -94,7 +94,7 @@ const CityGalleryCard = React.memo(function CityGalleryCard({
         <button
           type="button"
           onClick={() => onFocusCity(city.id)}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-stone-900/10 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-900 hover:text-white"
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-stone-900/10 bg-white px-2 py-1 text-[11px] font-medium text-stone-700 transition-colors hover:bg-stone-900 hover:text-white sm:px-2.5 sm:text-xs"
           title={locale === "zh" ? "进入全屏沉浸视图" : "Focus fullscreen"}
         >
           <Maximize2 className="h-3 w-3" />
@@ -102,7 +102,7 @@ const CityGalleryCard = React.memo(function CityGalleryCard({
         </button>
       </div>
 
-      <div className="w-full max-w-[400px]">
+      <div className="w-full max-w-[360px] sm:max-w-[320px] lg:max-w-[312px]">
         <PixelWeather
           location={locale === "zh" ? city.nameZh : city.nameEn}
           scene={city.scene}
@@ -122,7 +122,7 @@ const CityGalleryCard = React.memo(function CityGalleryCard({
         />
       </div>
 
-      <div className="mt-3 flex w-full items-center justify-between px-1 text-[11px] text-stone-500 tabular-nums">
+      <div className="mt-2 flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1 px-0.5 text-[11px] text-stone-500 tabular-nums">
         <span className="inline-flex items-center gap-2">
           <span className="inline-flex items-center gap-0.5">
             <Sunrise className="h-3 w-3" />
@@ -159,10 +159,10 @@ export function CityGallery({
   const doy = dayOfYearOf(today)
 
   return (
-    <section className="mx-auto w-full max-w-[1440px] px-4 pt-32 pb-16 sm:px-6 lg:px-8">
-      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2 px-1">
+    <section className="mx-auto w-full max-w-[1120px] px-3 pt-36 pb-12 sm:px-6 sm:pt-30 lg:px-8 lg:pt-28 2xl:max-w-[1440px]">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 px-1">
         <div>
-          <h1 className="text-lg font-medium tracking-tight text-stone-800 sm:text-xl">
+          <h1 className="text-base font-medium tracking-tight text-stone-800 sm:text-xl">
             {locale === "zh" ? "世界像素天气画廊" : "World Pixel Weather Gallery"}
           </h1>
           <p className="mt-0.5 text-xs text-stone-500">
@@ -176,7 +176,7 @@ export function CityGallery({
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3 2xl:grid-cols-4">
         {cities.map((city) => {
           const fc = forecasts[city.id]
           const isLoading = isLive && !!loadingMap[city.id] && !fc

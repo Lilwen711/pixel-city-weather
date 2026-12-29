@@ -1,0 +1,30 @@
+{
+  "name": "Pixel City Weather · 像素城市天气",
+  "short_name": "Pixel Weather",
+  "description": "4-Ink Risograph 像素风多城市实时天气应用",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#10394c",
+  "theme_color": "#10394c",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "src": "./icon-256.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

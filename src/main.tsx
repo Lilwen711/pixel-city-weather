@@ -11,3 +11,18 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 )
+
+const isTauriDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
+if (
+  import.meta.env.PROD &&
+  !isTauriDesktop &&
+  typeof window !== "undefined" &&
+  window.isSecureContext &&
+  "serviceWorker" in navigator
+) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
+      // Ignore SW registration failure on restricted networks
+    })
+  })
+}
