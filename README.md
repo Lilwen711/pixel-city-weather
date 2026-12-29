@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Lilwen711/pixel-city-weather/actions/workflows/ci.yml"><img src="https://github.com/Lilwen711/pixel-city-weather/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://lilwen711.github.io/pixel-city-weather/"><img src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0e7490?style=flat-square" alt="Live Demo" /></a>
   <a href="https://github.com/Lilwen711/pixel-city-weather/releases"><img src="https://img.shields.io/badge/Download-Releases-1f6feb?style=flat-square" alt="Releases" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License: MIT" /></a>
@@ -45,11 +46,11 @@
 
 ### 桌面端跨平台支持
 
-| 平台 | 无边框透明小窗 & 托盘 | 置顶显示 | 贴桌面底层 (`Win+D` 保留) & 开机自启 |
-| :--- | :---: | :---: | :---: |
-| **Windows** | ✅ | ✅ | ✅ |
-| **macOS** | ✅ | ✅ | —（自动隐藏） |
-| **Linux** | ✅ | ✅ | —（自动隐藏） |
+| 平台 | 无边框透明小窗 & 托盘 | 置顶显示 | 开机自动启动 | 贴桌面底层 |
+| :--- | :---: | :---: | :---: | :---: |
+| **Windows** | ✅ | ✅ | ✅（注册表） | ✅（`Win+D` 保留） |
+| **macOS** | ✅ | ✅ | 🧪 实验支持（待实机验证） | 🧪 实验支持（待实机验证） |
+| **Linux** | ✅ | ✅ | 🧪 实验支持（待实机验证） | —（自动隐藏） |
 
 <details>
 <summary>⚙️ 工程与交互细节（点击展开）</summary>
@@ -64,7 +65,7 @@
 
 ### 1. 网页版（推荐，无需 API Key）
 
-前置要求：**Node.js 18+**
+前置要求：**Node.js 20.19+**（已内置 `.nvmrc`）
 
 ```bash
 git clone https://github.com/Lilwen711/pixel-city-weather.git
@@ -78,7 +79,7 @@ npm run dev
 
 ### 2. 桌面端本地运行与打包
 
-先安装对应系统的 Tauri 2 构建前置工具（Node.js 18+ 与 [Rust & Cargo](https://rustup.rs/) 为三端通用）：
+先安装对应系统的 Tauri 2 构建前置工具（Node.js 20.19+ 与 [Rust 1.77+ & Cargo](https://rustup.rs/) 为三端通用）：
 
 - **Windows**：安装 [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)（勾选“使用 C++ 的桌面开发”工作负载，否则会报 `link.exe not found`）；Win10/11 已自带 WebView2。
 - **macOS**：运行 `xcode-select --install` 安装 Xcode Command Line Tools。

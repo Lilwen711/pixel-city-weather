@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Lilwen711/pixel-city-weather/actions/workflows/ci.yml"><img src="https://github.com/Lilwen711/pixel-city-weather/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://lilwen711.github.io/pixel-city-weather/"><img src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0e7490?style=flat-square" alt="Live Demo" /></a>
   <a href="https://github.com/Lilwen711/pixel-city-weather/releases"><img src="https://img.shields.io/badge/Download-Releases-1f6feb?style=flat-square" alt="Releases" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License: MIT" /></a>
@@ -45,17 +46,17 @@
 
 ### Desktop Platform Support
 
-| OS | Frameless Transparent Widget & Tray | Always-on-Top | Desktop Bottom Layer (`Win+D` Persist) & Autostart |
-| :--- | :---: | :---: | :---: |
-| **Windows** | ✅ | ✅ | ✅ |
-| **macOS** | ✅ | ✅ | — (hidden automatically) |
-| **Linux** | ✅ | ✅ | — (hidden automatically) |
+| OS | Frameless Transparent Widget & Tray | Always-on-Top | Launch at Login | Desktop Bottom Layer |
+| :--- | :---: | :---: | :---: | :---: |
+| **Windows** | ✅ | ✅ | ✅ (Registry) | ✅ (`Win+D` persist) |
+| **macOS** | ✅ | ✅ | 🧪 Experimental (pending device QA) | 🧪 Experimental (pending device QA) |
+| **Linux** | ✅ | ✅ | 🧪 Experimental (pending device QA) | — (hidden automatically) |
 
 ## 🚀 Quick Start
 
 ### 1. Web App (Zero API Key)
 
-Prerequisites: **Node.js 18+**
+Prerequisites: **Node.js 20.19+** (`.nvmrc` included)
 
 ```bash
 git clone https://github.com/Lilwen711/pixel-city-weather.git
@@ -69,7 +70,7 @@ To preview completely offline without network requests, click **Offline Demo** o
 
 ### 2. Desktop App (Tauri 2)
 
-Install platform prerequisites alongside **Node.js 18+** and **[Rust & Cargo](https://rustup.rs/)**:
+Install platform prerequisites alongside **Node.js 20.19+** and **[Rust 1.77+ & Cargo](https://rustup.rs/)**:
 
 - **Windows**: Install [Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) (*Desktop development with C++* workload) to provide `link.exe`. WebView2 is pre-installed on Windows 10/11.
 - **macOS**: Run `xcode-select --install`.

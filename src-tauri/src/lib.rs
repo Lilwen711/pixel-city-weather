@@ -298,6 +298,12 @@ mod win32 {
         ok
     }
 
+    pub fn sync_autostart_if_enabled() {
+        if get_autostart_enabled() {
+            let _ = set_autostart_enabled(true);
+        }
+    }
+
     #[inline]
     fn h_key_or_self(h: isize) -> isize {
         h
@@ -442,8 +448,100 @@ mod win32 {
     fn _assert_c_void(_: *const c_void) {}
 }
 
+/// Escapes XML special characters for macOS LaunchAgent plist generation.
+fn escape_xml_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Builds a standard macOS LaunchAgent plist for user-level login autostart.
+pub fn format_macos_launch_agent_plist(exe_path: &str) -> String {
+    let escaped = escape_xml_text(exe_path);
+    format!(
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
+            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n",
+            "<plist version=\"1.0\">\n",
+            "<dict>\n",
+            "  <key>Label</key>\n",
+            "  <string>com.pixelweather.desktop</string>\n",
+            "  <key>ProgramArguments</key>\n",
+            "  <array>\n",
+            "    <string>{}</string>\n",
+            "  </array>\n",
+            "  <key>RunAtLoad</key>\n",
+            "  <true/>\n",
+            "  <key>ProcessType</key>\n",
+            "  <string>Interactive</string>\n",
+            "</dict>\n",
+            "</plist>\n",
+        ),
+        escaped
+    )
+}
+
+/// Escapes a Linux executable path for a quoted FreeDesktop Desktop Entry `Exec` field.
+/// Handles spaces (via outer double quotes), reserved characters (`\`, `"`, `` ` ``, `$`), and `%` field codes.
+pub fn escape_linux_desktop_exec_arg(exec_path: &str) -> String {
+    let mut out = String::with_capacity(exec_path.len() + 2);
+    out.push('"');
+    for ch in exec_path.chars() {
+        match ch {
+            '\\' | '"' | '`' | '$' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '%' => out.push_str("%%"),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Builds a standard FreeDesktop XDG Autostart .desktop entry for Linux desktop environments.
+pub fn format_linux_autostart_desktop(exec_path: &str) -> String {
+    let exec_quoted = escape_linux_desktop_exec_arg(exec_path);
+    format!(
+        concat!(
+            "[Desktop Entry]\n",
+            "Type=Application\n",
+            "Version=1.0\n",
+            "Name=Pixel Weather\n",
+            "Comment=4-Ink Risograph pixel-art weather desktop widget\n",
+            "Exec={}\n",
+            "Terminal=false\n",
+            "X-GNOME-Autostart-enabled=true\n",
+        ),
+        exec_quoted
+    )
+}
+
+/// Returns true when an existing autostart descriptor differs from the expected content
+/// (for example after moving Pixel Weather.app into /Applications or relocating an AppImage).
+pub fn should_refresh_autostart_content(existing: &str, expected: &str) -> bool {
+    existing.trim() != expected.trim()
+}
+
 #[cfg(not(windows))]
 mod win32 {
+    #[cfg(target_os = "macos")]
+    use super::format_macos_launch_agent_plist;
+    #[cfg(not(target_os = "macos"))]
+    use super::format_linux_autostart_desktop;
+    use super::should_refresh_autostart_content;
+    use std::{fs, path::PathBuf};
+
     pub const WMSZ_LEFT: usize = 1;
     pub const WMSZ_RIGHT: usize = 2;
     pub const WMSZ_TOP: usize = 3;
@@ -460,13 +558,158 @@ mod win32 {
     pub fn get_native_cursor_pos() -> Option<(i32, i32)> {
         None
     }
+
+    #[cfg(target_os = "macos")]
+    fn autostart_file_path() -> Option<PathBuf> {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .map(|p| {
+                p.join("Library")
+                    .join("LaunchAgents")
+                    .join("com.pixelweather.desktop.plist")
+            })
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn autostart_file_path() -> Option<PathBuf> {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .map(|p| p.join(".config"))
+            })?;
+        Some(base.join("autostart").join("pixel-weather.desktop"))
+    }
+
+    #[cfg(target_os = "macos")]
+    fn resolve_autostart_exec() -> Option<String> {
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.to_str().map(|s| s.to_string()))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn resolve_autostart_exec() -> Option<String> {
+        // Prefer $APPIMAGE on Linux so AppImage autostart survives mount-point cleanup across reboots.
+        if let Some(appimage) = std::env::var_os("APPIMAGE").filter(|v| !v.is_empty()) {
+            if let Some(s) = appimage.to_str() {
+                return Some(s.to_string());
+            }
+        }
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.to_str().map(|s| s.to_string()))
+    }
+
     pub fn get_autostart_enabled() -> bool {
-        false
+        autostart_file_path().map(|p| p.exists()).unwrap_or(false)
     }
-    pub fn set_autostart_enabled(_enabled: bool) -> bool {
-        false
+
+    pub fn set_autostart_enabled(enabled: bool) -> bool {
+        let Some(path) = autostart_file_path() else {
+            return false;
+        };
+        if !enabled {
+            return match fs::remove_file(&path) {
+                Ok(()) => true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+                Err(_) => false,
+            };
+        }
+        let Some(exe) = resolve_autostart_exec() else {
+            return false;
+        };
+        if let Some(parent) = path.parent() {
+            if fs::create_dir_all(parent).is_err() {
+                return false;
+            }
+        }
+        #[cfg(target_os = "macos")]
+        let content = format_macos_launch_agent_plist(&exe);
+        #[cfg(not(target_os = "macos"))]
+        let content = format_linux_autostart_desktop(&exe);
+
+        fs::write(&path, content).is_ok()
     }
+
+    /// If autostart is already enabled, refreshes the LaunchAgent .plist (macOS) or
+    /// XDG .desktop entry (Linux) whenever the executable path has moved.
+    pub fn sync_autostart_if_enabled() {
+        let Some(path) = autostart_file_path() else {
+            return;
+        };
+        if !path.exists() {
+            return;
+        }
+        let Some(exe) = resolve_autostart_exec() else {
+            return;
+        };
+        #[cfg(target_os = "macos")]
+        let expected = format_macos_launch_agent_plist(&exe);
+        #[cfg(not(target_os = "macos"))]
+        let expected = format_linux_autostart_desktop(&exe);
+
+        let existing = fs::read_to_string(&path).unwrap_or_default();
+        if should_refresh_autostart_content(&existing, &expected) {
+            let _ = fs::write(&path, expected);
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn apply_native_layer(ns_window_ptr: isize, layer: u8) {
+        use std::ffi::{c_char, c_void};
+        if ns_window_ptr == 0 {
+            return;
+        }
+
+        // CoreGraphics / AppKit constants:
+        // kCGDesktopIconWindowLevel = INT32_MIN + 20 (-2147483628) + 20 = -2147483608;
+        // +1 keeps the widget interactive above desktop icons yet beneath every normal app window.
+        const DESKTOP_WIDGET_LEVEL: isize = -2_147_483_607;
+        const NORMAL_WINDOW_LEVEL: isize = 0;
+        // NSWindowCollectionBehaviorCanJoinAllSpaces (1<<0) | Stationary (1<<4) | IgnoresCycle (1<<6)
+        const DESKTOP_COLLECTION_BEHAVIOR: usize = (1 << 0) | (1 << 4) | (1 << 6);
+        const DEFAULT_COLLECTION_BEHAVIOR: usize = 0;
+
+        #[link(name = "objc")]
+        extern "C" {
+            fn sel_registerName(name: *const c_char) -> *mut c_void;
+            fn objc_msgSend();
+        }
+
+        unsafe {
+            let win = ns_window_ptr as *mut c_void;
+            let send_isize: unsafe extern "C" fn(*mut c_void, *mut c_void, isize) =
+                std::mem::transmute(objc_msgSend as *const ());
+            let send_usize: unsafe extern "C" fn(*mut c_void, *mut c_void, usize) =
+                std::mem::transmute(objc_msgSend as *const ());
+            let send_ptr: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) =
+                std::mem::transmute(objc_msgSend as *const ());
+
+            let sel_set_level = sel_registerName(b"setLevel:\0".as_ptr() as *const c_char);
+            let sel_set_behavior =
+                sel_registerName(b"setCollectionBehavior:\0".as_ptr() as *const c_char);
+            let sel_order_back = sel_registerName(b"orderBack:\0".as_ptr() as *const c_char);
+
+            if layer == super::LAYER_DESKTOP {
+                send_isize(win, sel_set_level, DESKTOP_WIDGET_LEVEL);
+                send_usize(win, sel_set_behavior, DESKTOP_COLLECTION_BEHAVIOR);
+                send_ptr(win, sel_order_back, std::ptr::null_mut());
+            } else if layer == super::LAYER_NORMAL {
+                send_isize(win, sel_set_level, NORMAL_WINDOW_LEVEL);
+                send_usize(win, sel_set_behavior, DEFAULT_COLLECTION_BEHAVIOR);
+            } else {
+                // LAYER_TOP: Tauri's set_always_on_top(true) manages floating level; only reset behavior.
+                send_usize(win, sel_set_behavior, DEFAULT_COLLECTION_BEHAVIOR);
+            }
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
     pub fn apply_native_layer(_hwnd: isize, _layer: u8) {}
+
     pub fn install_subclass(_hwnd: isize) {}
 }
 
@@ -1065,7 +1308,12 @@ fn get_hwnd(win: &tauri::WebviewWindow) -> isize {
     win.hwnd().map(|h| h.0 as isize).unwrap_or(0)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn get_hwnd(win: &tauri::WebviewWindow) -> isize {
+    win.ns_window().map(|p| p as isize).unwrap_or(0)
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 fn get_hwnd(_win: &tauri::WebviewWindow) -> isize {
     0
 }
@@ -1203,11 +1451,11 @@ fn schedule_system_resume() {
 
 fn apply_layer_internal(app: &tauri::AppHandle, layer: u8) {
     let normalized = if layer <= LAYER_DESKTOP {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         {
             layer
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         {
             if layer == LAYER_DESKTOP {
                 LAYER_NORMAL
@@ -1318,9 +1566,13 @@ fn get_platform_capabilities() -> (bool, bool, bool, bool) {
     {
         (true, true, true, true)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        (false, false, false, false)
+        (false, true, true, false)
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        (false, false, true, false)
     }
 }
 
@@ -1544,15 +1796,16 @@ pub fn run() {
         ])
         .setup(|app| {
             start_background_worker(app.handle().clone());
+            win32::sync_autostart_if_enabled();
 
             let saved_state = load_window_state();
             let initial_layer = {
                 let raw = saved_state.map(|s| s.layer).unwrap_or(LAYER_NORMAL);
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 {
                     raw
                 }
-                #[cfg(not(windows))]
+                #[cfg(not(any(windows, target_os = "macos")))]
                 {
                     if raw == LAYER_DESKTOP {
                         LAYER_NORMAL
@@ -1571,7 +1824,10 @@ pub fn run() {
             let desktop_i = CheckMenuItemBuilder::with_id("desktop_layer", "嵌入桌面底层 (Win+D保留)")
                 .checked(initial_layer == LAYER_DESKTOP)
                 .build(app)?;
-            #[cfg(windows)]
+            #[cfg(target_os = "macos")]
+            let desktop_i = CheckMenuItemBuilder::with_id("desktop_layer", "嵌入桌面底层 (全桌面常驻)")
+                .checked(initial_layer == LAYER_DESKTOP)
+                .build(app)?;
             let autostart_i = CheckMenuItemBuilder::with_id("autostart", "开机自动启动")
                 .checked(win32::get_autostart_enabled())
                 .build(app)?;
@@ -1585,18 +1841,18 @@ pub fn run() {
                 if let Ok(mut g) = st.pin_item.lock() {
                     *g = Some(pin_i.clone());
                 };
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 {
                     if let Ok(mut g) = st.desktop_item.lock() {
                         *g = Some(desktop_i.clone());
                     };
-                    if let Ok(mut g) = st.autostart_item.lock() {
-                        *g = Some(autostart_i.clone());
-                    };
+                };
+                if let Ok(mut g) = st.autostart_item.lock() {
+                    *g = Some(autostart_i.clone());
                 };
             }
 
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             let menu = MenuBuilder::new(app)
                 .items(&[
                     &show_i,
@@ -1611,20 +1867,20 @@ pub fn run() {
                 ])
                 .build()?;
 
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             let menu = MenuBuilder::new(app)
                 .items(&[
                     &show_i,
                     &refresh_i,
                     &sep1,
                     &pin_i,
+                    &autostart_i,
                     &mode_i,
                     &sep2,
                     &quit_i,
                 ])
                 .build()?;
 
-            #[cfg(windows)]
             let autostart_handle = autostart_i.clone();
             let mut tray_builder = TrayIconBuilder::with_id("main-tray")
                 .menu(&menu)
@@ -1645,7 +1901,7 @@ pub fn run() {
                         };
                         apply_layer_internal(app, next);
                     }
-                    #[cfg(windows)]
+                    #[cfg(any(windows, target_os = "macos"))]
                     "desktop_layer" => {
                         let next = if WINDOW_LAYER.load(Ordering::SeqCst) == LAYER_DESKTOP {
                             LAYER_NORMAL
@@ -1654,7 +1910,6 @@ pub fn run() {
                         };
                         apply_layer_internal(app, next);
                     }
-                    #[cfg(windows)]
                     "autostart" => {
                         let target = !win32::get_autostart_enabled();
                         let ok = win32::set_autostart_enabled(target);
@@ -1985,5 +2240,25 @@ mod tests {
         let in_top = x >= top.x && x + 340 <= top.x + top.w as i32 && y >= top.y && y + 350 <= top.y + top.h as i32;
         let in_corridor = x >= 0 && x + 340 <= 1280 && y >= -1080 && y + 350 <= 720;
         assert!(in_top || in_corridor, "window leaked into vertical dead zone at ({}, {})", x, y);
+    }
+
+    #[test]
+    fn macos_launch_agent_plist_escapes_xml_and_sets_run_at_load() {
+        let plist = format_macos_launch_agent_plist("/Applications/Pixel & <Weather>.app/Contents/MacOS/pixel-weather");
+        assert!(plist.contains("<string>com.pixelweather.desktop</string>"));
+        assert!(plist.contains("<string>/Applications/Pixel &amp; &lt;Weather&gt;.app/Contents/MacOS/pixel-weather</string>"));
+        assert!(plist.contains("<key>RunAtLoad</key>\n  <true/>"));
+
+        let moved = format_macos_launch_agent_plist("/Users/me/Applications/Pixel Weather.app/Contents/MacOS/pixel-weather");
+        assert!(!should_refresh_autostart_content(&plist, &plist));
+        assert!(should_refresh_autostart_content(&plist, &moved));
+    }
+
+    #[test]
+    fn linux_autostart_desktop_entry_formats_and_escapes_exec() {
+        let entry = format_linux_autostart_desktop("/home/user/My Apps/Pixel \"$100%f`app`.AppImage");
+        assert!(entry.contains("[Desktop Entry]"));
+        assert!(entry.contains("Exec=\"/home/user/My Apps/Pixel \\\"\\$100%%f\\`app\\`.AppImage\""));
+        assert!(entry.contains("X-GNOME-Autostart-enabled=true"));
     }
 }
