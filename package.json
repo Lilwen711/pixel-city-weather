@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:oss": "tsc -b && vite build --mode oss",
     "preview": "vite preview",
     "tauri": "tauri",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "desktop:build:oss": "tauri build --config src-tauri/tauri.oss.conf.json"
   },
   "dependencies": {
     "@fontsource/fusion-pixel-12px-proportional-sc": "^6.0.0",

@@ -1,0 +1,77 @@
+# 和风天气（QWeather）Nginx 服务端缓存与防刷反向代理模板
+# 使用方式：
+#   1. 复制到服务器 /srv/pixel-weather/qweather.proxy.conf（已被 .gitignore 忽略，绝不入库）
+#   2. 将下方 YOUR_QWEATHER_HOST、YOUR_QWEATHER_API_KEY 与 https://weather.example.com 替换为真实值
+#   3. 前端只需配置 VITE_WEATHER_PROVIDER=qweather 与 VITE_QWEATHER_HOST=/api/qweather（推荐同源），
+#      无需填写 VITE_QWEATHER_KEY，前端产物中零密钥暴露。
+
+# 仅放行应用实际使用的 3 个只读天气/天文接口，拒绝路径穿透与计费接口滥用
+# 注意：正则中包含量词花括号 {1,2}，必须用双引号包裹，否则 nginx -t 会报语法错误
+location ~ "^/api/qweather/(weather/v1/(current|hourly)/-?[0-9]+(?:\.[0-9]{1,2})?/-?[0-9]+(?:\.[0-9]{1,2})?|v7/astronomy/sun)$" {
+    # 仅允许 GET 请求
+    limit_except GET {
+        deny all;
+    }
+
+    # 严格限制跨站来源（默认仅放行无 Origin 同源请求及白名单域名；请替换为你的真实域名）
+    set $origin_ok 0;
+    set $cors_origin "";
+    if ($http_origin = "") {
+        set $origin_ok 1;
+    }
+    if ($http_origin = "https://weather.example.com") {
+        set $origin_ok 1;
+        set $cors_origin $http_origin;
+    }
+    if ($origin_ok = 0) {
+        return 403;
+    }
+
+    # 单 IP 限流（配合 deploy/nginx.conf 中 rate=1r/s，允许首屏并发 3 个请求）
+    limit_req zone=qweather_rl burst=5 nodelay;
+    limit_req_status 429;
+
+    # 动态变量 proxy_pass 强制依赖 DNS resolver，缺少该指令会导致运行时 502 Bad Gateway
+    resolver 223.5.5.5 119.29.29.29 valid=300s ipv6=off;
+    resolver_timeout 5s;
+
+    # 10 分钟服务端共享缓存 + 回源合并锁（防缓存击穿刷爆免费额度）
+    proxy_cache qweather_cache;
+    proxy_cache_key "$scheme$request_method$uri$is_args$args";
+    proxy_cache_valid 200 10m;
+    proxy_cache_valid 404 429 1m;
+    proxy_cache_lock on;
+    proxy_cache_lock_timeout 5s;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+    proxy_ignore_headers Cache-Control Expires Set-Cookie;
+
+    # 显式补全安全响应头（Nginx 子 location 出现任意 add_header 时不会继承 server 级 add_header；
+    # 若在 HTTPS server 中 include 本文件，可在此处追加：
+    # add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;）
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header X-Cache-Status $upstream_cache_status always;
+    # 仅在命中白名单 $cors_origin 时回填精确 CORS 头（$cors_origin 为空时 Nginx 自动忽略该头）
+    add_header Access-Control-Allow-Origin $cors_origin always;
+    add_header Vary "Origin" always;
+
+    # 隐藏客户端无关请求头并在服务端注入真实 API Key
+    proxy_ssl_server_name on;
+    proxy_set_header Host YOUR_QWEATHER_HOST;
+    proxy_set_header X-QW-Api-Key "YOUR_QWEATHER_API_KEY";
+    proxy_set_header Accept-Encoding "";
+    proxy_pass_request_headers off;
+
+    # 移除上游可能返回的宽泛 CORS 头，避免被任意第三方站点跨域盗用
+    proxy_hide_header Access-Control-Allow-Origin;
+
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 8s;
+    proxy_pass https://YOUR_QWEATHER_HOST/$1$is_args$args;
+}
+
+# 拦截其余一切 /api/qweather/* 未授权路径（注意：不可使用 ^~，否则会短路上方正则白名单）
+location /api/qweather/ {
+    return 404;
+}
