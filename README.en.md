@@ -49,8 +49,8 @@
 | OS | Frameless Transparent Widget & Tray | Always-on-Top | Launch at Login | Desktop Bottom Layer |
 | :--- | :---: | :---: | :---: | :---: |
 | **Windows** | ✅ | ✅ | ✅ (Registry) | ✅ (`Win+D` persist) |
-| **macOS** | ✅ | ✅ | 🧪 Experimental (pending device QA) | 🧪 Experimental (pending device QA) |
-| **Linux** | ✅ | ✅ | 🧪 Experimental (pending device QA) | — (hidden automatically) |
+| **macOS** | ✅ | ✅ | ✅ (LaunchAgent) | ✅ (All Spaces stationary) |
+| **Linux** | ✅ | ✅ | 🧪 Experimental (pending desktop QA) | — (hidden automatically) |
 
 ## 🚀 Quick Start
 
