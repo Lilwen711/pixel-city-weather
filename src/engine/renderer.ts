@@ -21,7 +21,11 @@ import {
   UNITS,
   unit,
 } from "./core"
-import { getScenePreset } from "./scenes"
+import {
+  FALLBACK_SCENE_PRESET,
+  getLoadedScenePreset,
+  loadScenePreset,
+} from "./scenes"
 import {
   FG,
   type ForegroundBuffers,
@@ -114,15 +118,32 @@ interface CachedGeometry {
 }
 
 const geometryCache = new Map<SceneId, CachedGeometry>()
+let fallbackGeometry: CachedGeometry | null = null
 
 if (import.meta.hot) {
-  import.meta.hot.dispose(() => geometryCache.clear())
+  import.meta.hot.dispose(() => {
+    geometryCache.clear()
+    fallbackGeometry = null
+  })
+}
+
+function getFallbackGeometry(): CachedGeometry {
+  if (!fallbackGeometry) {
+    fallbackGeometry = {
+      preset: FALLBACK_SCENE_PRESET,
+      land: FALLBACK_SCENE_PRESET.buildLand(),
+      bank: FALLBACK_SCENE_PRESET.buildBank(),
+      fg: null,
+    }
+  }
+  return fallbackGeometry
 }
 
 export function getCachedGeometry(sceneId: SceneId): CachedGeometry {
   const existing = geometryCache.get(sceneId)
   if (existing) return existing
-  const preset = getScenePreset(sceneId)
+  const preset = getLoadedScenePreset(sceneId)
+  if (!preset) return getFallbackGeometry()
   const built: CachedGeometry = {
     preset,
     land: preset.buildLand(),
@@ -133,9 +154,10 @@ export function getCachedGeometry(sceneId: SceneId): CachedGeometry {
   return built
 }
 
-export function createScene(sceneId: SceneId) {
+export function createScene(sceneId: SceneId, onSceneLoaded?: () => void) {
   let activeId: SceneId = sceneId
   let geom = getCachedGeometry(sceneId)
+  let disposed = false
 
   const tone = new Float32Array(CW * SH)
   const still = new Float32Array(CW * SH)
@@ -195,11 +217,35 @@ export function createScene(sceneId: SceneId) {
     size: r(),
   }))
 
+  function ensureSceneLoaded(id: SceneId) {
+    if (geometryCache.has(id) || getLoadedScenePreset(id)) {
+      geom = getCachedGeometry(id)
+      return
+    }
+    void loadScenePreset(id)
+      .then(() => {
+        if (disposed || activeId !== id) return
+        geom = getCachedGeometry(id)
+        kept.sceneId = null
+        onSceneLoaded?.()
+      })
+      .catch(() => {
+        // Ignore chunk fetch errors when offline
+      })
+  }
+
+  ensureSceneLoaded(sceneId)
+
   function setScene(nextId: SceneId) {
     if (nextId === activeId) return
     activeId = nextId
     geom = getCachedGeometry(nextId)
     kept.sceneId = null
+    ensureSceneLoaded(nextId)
+  }
+
+  function dispose() {
+    disposed = true
   }
 
   function getSpotColors() {
@@ -818,6 +864,7 @@ export function createScene(sceneId: SceneId) {
     idx,
     render,
     setScene,
+    dispose,
     getSpotColors,
     getFgColors,
   }

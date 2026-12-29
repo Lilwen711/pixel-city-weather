@@ -43,7 +43,7 @@ import {
   type PixelWeatherCondition,
   type PixelWeatherHour,
 } from "./engine/core"
-import { getScenePreset } from "./engine/scenes"
+import { getSceneMeta } from "./engine/scenes"
 import {
   fetchCityWeather,
   formatCityLocalTime,
@@ -580,7 +580,7 @@ export default function App() {
 
   const sunrise = isLive ? forecast?.sunrise ?? activeDemo.sunrise : activeDemo.sunrise
   const sunset = isLive ? forecast?.sunset ?? activeDemo.sunset : activeDemo.sunset
-  const scenePreset = getScenePreset(activeCity.scene)
+  const scenePreset = getSceneMeta(activeCity.scene)
   const dayKey = React.useMemo(
     () => new Date().toDateString(),
     // eslint-disable-next-line react-hooks/exhaustive-deps

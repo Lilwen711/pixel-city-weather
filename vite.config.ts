@@ -39,6 +39,7 @@ export default defineConfig(({ command, mode }) => {
       : undefined,
     server: {
       port: 5173,
+      strictPort: true,
       host: true,
     },
   }

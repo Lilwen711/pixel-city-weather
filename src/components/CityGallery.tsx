@@ -3,7 +3,7 @@ import { Maximize2, Sun, Sunrise, Sunset } from "lucide-react"
 import type { CityConfig, DemoModeId, WeatherDemoPreset } from "../data/cities"
 import { dayOfYearOf, maxSolarAltitudeDeg } from "../engine/astronomy"
 import { type Clock, cToF, type Locale, type PixelWeatherHour } from "../engine/core"
-import { getScenePreset } from "../engine/scenes"
+import { getSceneMeta } from "../engine/scenes"
 import { formatCityLocalTime, getCityLocalHour, type WeatherForecast } from "../services/weather"
 import { PixelWeather } from "./PixelWeather"
 
@@ -68,7 +68,7 @@ const CityGalleryCard = React.memo(function CityGalleryCard({
   const sunset = isLive ? fc?.sunset ?? activeDemo.sunset : activeDemo.sunset
   const utcOffset = fc?.utcOffsetSeconds ?? city.utcOffsetSeconds
   const defaultHour = isLive ? getCityLocalHour(utcOffset) : activeDemo.defaultHour
-  const preset = getScenePreset(city.scene)
+  const preset = getSceneMeta(city.scene)
   const noonAlt = Math.round(maxSolarAltitudeDeg(city.lat, doy))
   const handleRetry = React.useCallback(() => onRetryCity(city), [onRetryCity, city])
 

@@ -511,7 +511,11 @@ export function PixelWeather({
     const groundCanvas = groundRef.current
     if (!card || !root || !canvas || !groundCanvas) return
 
-    const sceneEngine = createScene(live.current.scene)
+    const sceneEngine = createScene(live.current.scene, () => {
+      drawn = ""
+      grounded = ""
+      loopRef.current?.wake()
+    })
     const print = createPrint(canvas)
     const floor = createPrint(groundCanvas, true)
     const box = { cell: 0, left: 0, top: 0, right: 0, bottom: 0 }
@@ -934,6 +938,7 @@ export function PixelWeather({
       window.removeEventListener("blur", onBlur)
       loop.stop()
       loopRef.current = null
+      sceneEngine.dispose()
       ro.disconnect()
     }
   }, [motion, loopRef, ground])
